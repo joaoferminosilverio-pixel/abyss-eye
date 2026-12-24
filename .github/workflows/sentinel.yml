@@ -1,0 +1,78 @@
+name: Sentinel — defect patrol
+
+on:
+  push:
+    branches: [fix/mobile-webgl-performance]
+  pull_request:
+    branches: [fix/mobile-webgl-performance]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sentinel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Static and runtime-risk audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Parse and audit project
+        id: audit
+        continue-on-error: true
+        run: node scripts/sentinel.mjs 2>&1 | tee sentinel-report.md
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-audit
+          path: sentinel-report.md
+          if-no-files-found: warn
+      - name: Open or update Sentinel report
+        if: always() && github.event_name == 'schedule'
+        uses: actions/github-script@v7
+        env:
+          AUDIT_REPORT: ${{ steps.audit.outcome }}
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.existsSync('sentinel-report.md')
+              ? fs.readFileSync('sentinel-report.md', 'utf8')
+              : 'Sentinel did not produce a report. Check the workflow logs.';
+            const title = 'Sentinel audit — automated health report';
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', per_page: 100
+            });
+            const existing = issues.find(i => i.title === title && !i.pull_request);
+            const body = [
+              'Automated audit of THE EYE / ABYSS 3D.',
+              '',
+              `**Run:** ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `**Result:** ${process.env.AUDIT_REPORT}`,
+              '',
+              '## Findings',
+              '~~~text',
+              report,
+              '~~~',
+              '',
+              'Sentinel is read-only: it does not edit application files or deploy to production.'
+            ].join('\\n');
+            if (existing) await github.rest.issues.update({ ...context.repo, issue_number: existing.number, body });
+            else await github.rest.issues.create({ ...context.repo, title, body, labels: ['automated-audit'] }).catch(async () => {
+              await github.rest.issues.create({ ...context.repo, title, body });
+            });
+      - name: Fail workflow when defects are found
+        if: steps.audit.outcome == 'failure'
+        run: exit 1
