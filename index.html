@@ -34,6 +34,25 @@ try {
 }
 const canvas=document.querySelector('#view'),status=document.querySelector('#status'),live=document.querySelector('#live'),video=document.querySelector('#video');
 const startBtn=document.querySelector('#start'),stopBtn=document.querySelector('#stop'),centerBtn=document.querySelector('#center');
+window.addEventListener('error', event => {
+  status.textContent = 'Falha ao iniciar o olho: ' + (event.message || 'erro JavaScript');
+  live.textContent = 'RENDER ERROR';
+  live.classList.remove('on');
+  console.error('ABYSS runtime error:', event.error || event.message);
+});
+window.addEventListener('unhandledrejection', event => {
+  const reason = event.reason;
+  status.textContent = 'Falha de carregamento: ' + (reason?.message || String(reason));
+  live.textContent = 'LOAD ERROR';
+  live.classList.remove('on');
+  console.error('ABYSS unhandled rejection:', reason);
+});
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  status.textContent = 'O WebGL foi interrompido pelo navegador. Recarregue a página para reiniciar o olho.';
+  live.textContent = 'WEBGL LOST';
+  live.classList.remove('on');
+});
 let renderer,scene,camera,eyeGroup,irisGroup,pupil,upperLid,lowerLid,upperLine,lowerLine,stream=null,landmarker=null,active=false,raf=0,lastVideoTime=-1;
 const irisCurvedGeometries=[];
 let targetX=0,targetY=0,gazeX=0,gazeY=0,blink=0,blinkTarget=0,closed=false,manualUntil=0;
