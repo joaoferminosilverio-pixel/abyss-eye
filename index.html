@@ -16,7 +16,22 @@
 <div class="bottom"><div class="info"><h1>THE EYE <span style="color:#a34b54">/</span> ABYSS 3D</h1><p>Olho tridimensional procedural • íris microtexturizada • veias estáticas • rastreamento facial e piscada sincronizada.</p></div><div class="controls"><button id="start" class="primary" type="button">ATIVAR CÂMERA</button><button id="stop" type="button">DESLIGAR</button><button id="center" type="button">CENTRALIZAR</button></div></div>
 <video id="video" autoplay playsinline muted aria-hidden="true" style="display:none"></video>
 <script type="module">
-import * as THREE from 'three';
+let THREE;
+try {
+  THREE = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js');
+} catch (primaryError) {
+  try {
+    THREE = await import('https://unpkg.com/three@0.160.0/build/three.module.js');
+  } catch (fallbackError) {
+    const message = 'Falha ao carregar o motor 3D. Verifique a conexão e recarregue a página.';
+    const statusNode = document.querySelector('#status');
+    if (statusNode) statusNode.textContent = message;
+    const liveNode = document.querySelector('#live');
+    if (liveNode) liveNode.textContent = '3D ENGINE ERROR';
+    console.error('Three.js CDN failure', primaryError, fallbackError);
+    throw fallbackError;
+  }
+}
 const canvas=document.querySelector('#view'),status=document.querySelector('#status'),live=document.querySelector('#live'),video=document.querySelector('#video');
 const startBtn=document.querySelector('#start'),stopBtn=document.querySelector('#stop'),centerBtn=document.querySelector('#center');
 let renderer,scene,camera,eyeGroup,irisGroup,pupil,upperLid,lowerLid,upperLine,lowerLine,stream=null,landmarker=null,active=false,raf=0,lastVideoTime=-1;
