@@ -59,7 +59,7 @@ function createLid(upper,material){
 function updateLid(mesh,amount){
  const upper=mesh.userData.upper,pos=mesh.geometry.attributes.position.array;
  for(let i=0;i<=LID_COLS;i++){const u=i/LID_COLS,x=(u*2-1)*LID_X,arch=Math.sin(Math.PI*u),half=(.035+.57*arch)*(1-amount),inner=upper?half:-half,thickness=.94+.16*arch,outer=inner+(upper?thickness:-thickness);
-  for(let j=0;j<=LID_ROWS;j++){const v=j/LID_ROWS,y=inner+(outer-inner)*v,z=eyeSurfaceZ(x,y,upper?.052:.045),n=(j*(LID_COLS+1)+i)*3;pos[n]=x;pos[n+1]=y;pos[n+2]=z}
+  for(let j=0;j<=LID_ROWS;j++){const v=j/LID_ROWS,y=inner+(outer-inner)*v,z=eyeSurfaceZ(x,y,upper?.135:.125),n=(j*(LID_COLS+1)+i)*3;pos[n]=x;pos[n+1]=y;pos[n+2]=z}
  }
  mesh.geometry.attributes.position.needsUpdate=true;mesh.geometry.computeVertexNormals();
 }
@@ -68,7 +68,7 @@ function createLidEdge(upper,color){
 }
 function updateLidEdge(line,amount){
  const upper=line.userData.upper,pos=line.geometry.attributes.position.array;
- for(let i=0;i<=LID_COLS;i++){const u=i/LID_COLS,x=(u*2-1)*LID_X,half=(.035+.57*Math.sin(Math.PI*u))*(1-amount),y=upper?half:-half,n=i*3;pos[n]=x;pos[n+1]=y;pos[n+2]=eyeSurfaceZ(x,y,upper?.065:.058)}
+ for(let i=0;i<=LID_COLS;i++){const u=i/LID_COLS,x=(u*2-1)*LID_X,half=(.035+.57*Math.sin(Math.PI*u))*(1-amount),y=upper?half:-half,n=i*3;pos[n]=x;pos[n+1]=y;pos[n+2]=eyeSurfaceZ(x,y,upper?.15:.14)}
  line.geometry.attributes.position.needsUpdate=true;
 }
 function updateIrisCurvature(){
@@ -89,7 +89,7 @@ function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:!MOBILE_G
  const pupilGeo=new THREE.CircleGeometry(.245,MOBILE_GPU?64:96);irisCurvedGeometries.push(pupilGeo);
  pupil=new THREE.Mesh(pupilGeo,new THREE.MeshPhysicalMaterial({color:0x020204,roughness:.12,clearcoat:.75,clearcoatRoughness:.08,side:THREE.DoubleSide}));pupil.position.z=.008;irisGroup.add(pupil);
  const catchlight=new THREE.Mesh(new THREE.CircleGeometry(.095,48),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.20,depthWrite:false}));catchlight.position.set(-.30,.39,.105);irisGroup.add(catchlight);
- const cornea=new THREE.Mesh(new THREE.SphereGeometry(.835,80,64),new THREE.MeshPhysicalMaterial({color:0xe3e9ed,transparent:true,opacity:.055,roughness:.025,metalness:0,clearcoat:1,clearcoatRoughness:.018,depthWrite:false,side:THREE.DoubleSide}));cornea.scale.set(1,1,.19);cornea.position.z=.035;irisGroup.add(cornea);
+ const cornea=new THREE.Mesh(new THREE.SphereGeometry(.835,80,64),new THREE.MeshPhysicalMaterial({color:0xe3e9ed,transparent:true,opacity:.055,roughness:.025,metalness:0,clearcoat:1,clearcoatRoughness:.018,depthWrite:false,side:THREE.DoubleSide}));cornea.scale.set(1,1,.045);cornea.position.z=.025;irisGroup.add(cornea);
  const skinTexture=makeSkinTexture();const skin=new THREE.MeshStandardMaterial({map:skinTexture,...(!MOBILE_GPU?{bumpMap:skinTexture,bumpScale:.012}:{}),color:0xe0d1ca,roughness:.9,metalness:0,side:THREE.DoubleSide});
  upperLid=createLid(true,skin);lowerLid=createLid(false,skin);eyeGroup.add(upperLid,lowerLid);
  upperLine=createLidEdge(true,0x24191b);lowerLine=createLidEdge(false,0x302326);eyeGroup.add(upperLine,lowerLine);
@@ -105,7 +105,7 @@ function animate(now=performance.now()){
  const follow=1-Math.exp(-dt*11);
  gazeX+=(targetX+idleX-gazeX)*follow;gazeY+=(targetY+idleY-gazeY)*follow;
  lookPhase+=dt;
- irisGroup.position.x=gazeX*.40;irisGroup.position.y=-gazeY*.29;updateIrisCurvature();
+ irisGroup.position.x=clamp(gazeX*.30,-.29,.29);irisGroup.position.y=clamp(-gazeY*.22,-.19,.19);updateIrisCurvature();
  irisGroup.rotation.y=gazeX*.12;irisGroup.rotation.x=gazeY*.10;
  // Tiny natural eye motion and occasional microsaccades while idle.
  if(now>manualUntil&&!active){
@@ -162,7 +162,7 @@ function track(){
      const dead=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d);
      gx=dead(gx,.012);gy=dead(gy,.014);
      // Slightly wider horizontal range, with bounded output to keep the iris anatomically plausible.
-     targetX=clamp(gx*5.7,-1,1);targetY=clamp(gy*5.3,-1,1);
+     targetX=clamp(gx*4.8,-.78,.78);targetY=clamp(gy*4.5,-.72,.72);
      lastGoodTrack=now;trackingLostAt=0;trackConfidence=valid.length===2?1:.65;
     }
     const score=blinkScore(res),nowClosed=score>.48;
