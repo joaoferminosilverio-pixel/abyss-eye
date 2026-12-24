@@ -81,16 +81,32 @@ function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:!MOBILE_G
  scene=new THREE.Scene();scene.background=new THREE.Color('#050608');camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,100);camera.position.set(0,0,10.7);
  scene.add(new THREE.HemisphereLight(0x9aa8b2,0x171014,.62));const key=new THREE.DirectionalLight(0xffe3d8,1.22);key.position.set(-3.5,4.5,7);scene.add(key);const fill=new THREE.DirectionalLight(0x8396a6,.34);fill.position.set(4,-1,5);scene.add(fill);const red=new THREE.PointLight(0x8d2636,2.15,10);red.position.set(3.8,-1.8,3.2);scene.add(red);const rim=new THREE.PointLight(0x526c7b,2.6,11);rim.position.set(-4,1,-3);scene.add(rim);
  eyeGroup=new THREE.Group();scene.add(eyeGroup);
+ // A continuous facial volume sits behind the globe so the eye reads as embedded,
+ // not as a detached sphere. The orbital rim, brow and cheek planes blend into it.
+ const skinTexture=makeSkinTexture();
+ const faceMat=new THREE.MeshStandardMaterial({map:skinTexture,...(!MOBILE_GPU?{bumpMap:skinTexture,bumpScale:.018}:{}),color:0xe0d1ca,roughness:.94,metalness:0});
+ const face=new THREE.Mesh(new THREE.SphereGeometry(1,96,64),faceMat);
+ face.scale.set(3.55,2.48,1.78);face.position.set(0,-.03,-.43);eyeGroup.add(face);
+ const orbitMat=new THREE.MeshStandardMaterial({color:0x49383a,roughness:.96,side:THREE.DoubleSide});
+ const orbitalRim=new THREE.Mesh(new THREE.TorusGeometry(1.92,.19,16,128),orbitMat);
+ orbitalRim.scale.set(1,.57,1);orbitalRim.position.set(0,0,1.48);eyeGroup.add(orbitalRim);
+ const browMat=new THREE.MeshStandardMaterial({map:skinTexture,color:0xb49a90,roughness:.98});
+ const brow=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),browMat);
+ brow.scale.set(2.05,.43,.42);brow.position.set(0,1.03,1.08);eyeGroup.add(brow);
+ const cheek=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),faceMat);
+ cheek.scale.set(2.15,.58,.48);cheek.position.set(0,-1.12,.95);eyeGroup.add(cheek);
+ const bridge=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),faceMat);
+ bridge.scale.set(.48,1.12,.62);bridge.position.set(2.0,-.02,1.0);eyeGroup.add(bridge);
  const ball=new THREE.Mesh(new THREE.SphereGeometry(EYE_RADIUS,MOBILE_GPU?80:128,MOBILE_GPU?56:96),new THREE.MeshPhysicalMaterial({map:makeScleraTexture(),roughness:.43,clearcoat:.18,clearcoatRoughness:.3}));eyeGroup.add(ball);
  const irisTex=makeIrisTexture();irisGroup=new THREE.Group();irisGroup.position.set(0,0,EYE_RADIUS+.018);eyeGroup.add(irisGroup);
- const irisGeo=new THREE.CircleGeometry(.79,MOBILE_GPU?96:160);irisCurvedGeometries.push(irisGeo);
+ const irisGeo=new THREE.CircleGeometry(.88,MOBILE_GPU?96:160);irisCurvedGeometries.push(irisGeo);
  const irisMat=new THREE.MeshPhysicalMaterial({map:irisTex,roughness:.58,metalness:0,clearcoat:.12,clearcoatRoughness:.28,side:THREE.DoubleSide});irisGroup.add(new THREE.Mesh(irisGeo,irisMat));
  const limbalGeo=new THREE.RingGeometry(.755,.81,MOBILE_GPU?96:160);irisCurvedGeometries.push(limbalGeo);irisGroup.add(new THREE.Mesh(limbalGeo,new THREE.MeshStandardMaterial({color:0x17080e,roughness:.42,side:THREE.DoubleSide})));
  const pupilGeo=new THREE.CircleGeometry(.245,MOBILE_GPU?64:96);irisCurvedGeometries.push(pupilGeo);
  pupil=new THREE.Mesh(pupilGeo,new THREE.MeshPhysicalMaterial({color:0x020204,roughness:.12,clearcoat:.75,clearcoatRoughness:.08,side:THREE.DoubleSide}));pupil.position.z=.008;irisGroup.add(pupil);
  const catchlight=new THREE.Mesh(new THREE.CircleGeometry(.095,48),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.20,depthWrite:false}));catchlight.position.set(-.30,.39,.105);irisGroup.add(catchlight);
  const cornea=new THREE.Mesh(new THREE.SphereGeometry(.835,80,64),new THREE.MeshPhysicalMaterial({color:0xe3e9ed,transparent:true,opacity:.055,roughness:.025,metalness:0,clearcoat:1,clearcoatRoughness:.018,depthWrite:false,side:THREE.DoubleSide}));cornea.scale.set(1,1,.045);cornea.position.z=.025;irisGroup.add(cornea);
- const skinTexture=makeSkinTexture();const skin=new THREE.MeshStandardMaterial({map:skinTexture,...(!MOBILE_GPU?{bumpMap:skinTexture,bumpScale:.012}:{}),color:0xe0d1ca,roughness:.9,metalness:0,side:THREE.DoubleSide});
+ const skin=new THREE.MeshStandardMaterial({map:skinTexture,...(!MOBILE_GPU?{bumpMap:skinTexture,bumpScale:.012}:{}),color:0xe0d1ca,roughness:.9,metalness:0,side:THREE.DoubleSide});
  upperLid=createLid(true,skin);lowerLid=createLid(false,skin);eyeGroup.add(upperLid,lowerLid);
  upperLine=createLidEdge(true,0x24191b);lowerLine=createLidEdge(false,0x302326);eyeGroup.add(upperLine,lowerLine);
  const crease=curve([[-1.82,.58,1.55],[-1.1,1.02,1.48],[0,1.15,1.42],[1.1,1.02,1.48],[1.82,.58,1.55]],0x21191a,.34);eyeGroup.add(crease);
@@ -105,7 +121,7 @@ function animate(now=performance.now()){
  const follow=1-Math.exp(-dt*11);
  gazeX+=(targetX+idleX-gazeX)*follow;gazeY+=(targetY+idleY-gazeY)*follow;
  lookPhase+=dt;
- irisGroup.position.x=clamp(gazeX*.30,-.29,.29);irisGroup.position.y=clamp(-gazeY*.22,-.19,.19);updateIrisCurvature();
+ irisGroup.position.x=clamp(gazeX*.22,-.20,.20);irisGroup.position.y=clamp(-gazeY*.17,-.15,.15);updateIrisCurvature();
  irisGroup.rotation.y=gazeX*.12;irisGroup.rotation.x=gazeY*.10;
  // Tiny natural eye motion and occasional microsaccades while idle.
  if(now>manualUntil&&!active){
@@ -162,7 +178,7 @@ function track(){
      const dead=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d);
      gx=dead(gx,.012);gy=dead(gy,.014);
      // Slightly wider horizontal range, with bounded output to keep the iris anatomically plausible.
-     targetX=clamp(gx*4.8,-.78,.78);targetY=clamp(gy*4.5,-.72,.72);
+     targetX=clamp(gx*3.9,-.62,.62);targetY=clamp(gy*3.7,-.58,.58);
      lastGoodTrack=now;trackingLostAt=0;trackConfidence=valid.length===2?1:.65;
     }
     const score=blinkScore(res),nowClosed=score>.48;
