@@ -75,7 +75,7 @@ function updateIrisCurvature(){
  irisGroup.position.z=base+.075;
 }
 function curve(points,color,opacity=1){const geo=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));return new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity}))}
-function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});}catch(error){status.textContent='Não foi possível iniciar o WebGL neste navegador. Atualize o navegador ou tente outro dispositivo.';startBtn.disabled=true;return}renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.82;
+function init(){try{const mobileGPU=matchMedia('(max-width: 700px)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent);renderer=new THREE.WebGLRenderer({canvas,antialias:!mobileGPU,alpha:false,powerPreference:'low-power'});}catch(error){status.textContent='Não foi possível iniciar o WebGL neste navegador. Atualize o navegador ou tente outro dispositivo.';startBtn.disabled=true;return}renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileGPU?1:1.5));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.82;
  scene=new THREE.Scene();scene.background=new THREE.Color('#050608');camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,100);camera.position.set(0,0,10.7);
  scene.add(new THREE.HemisphereLight(0x9aa8b2,0x171014,.62));const key=new THREE.DirectionalLight(0xffe3d8,1.22);key.position.set(-3.5,4.5,7);scene.add(key);const fill=new THREE.DirectionalLight(0x8396a6,.34);fill.position.set(4,-1,5);scene.add(fill);const red=new THREE.PointLight(0x8d2636,2.15,10);red.position.set(3.8,-1.8,3.2);scene.add(red);const rim=new THREE.PointLight(0x526c7b,2.6,11);rim.position.set(-4,1,-3);scene.add(rim);
  eyeGroup=new THREE.Group();scene.add(eyeGroup);
@@ -95,7 +95,7 @@ function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alph
  const socket=new THREE.Mesh(new THREE.SphereGeometry(2.5,64,48),new THREE.MeshStandardMaterial({color:0x101316,roughness:.96,side:THREE.BackSide}));socket.scale.set(1.12,.8,.7);socket.position.z=-.38;eyeGroup.add(socket);
  updateLid(upperLid,0);updateLid(lowerLid,0);updateLidEdge(upperLine,0);updateLidEdge(lowerLine,0);
  onResize();animate()}
-function onResize(){if(!renderer)return;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();const narrow=innerWidth<650;camera.position.z=narrow?12.5:10.7}
+function onResize(){if(!renderer)return;const mobileGPU=matchMedia('(max-width: 700px)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileGPU?1:1.5));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();const narrow=innerWidth<650;camera.position.z=narrow?12.5:10.7}
 function animate(now=performance.now()){
  raf=requestAnimationFrame(animate);
  const dt=Math.min((now-lastFrame)/1000||.016,.05);lastFrame=now;
