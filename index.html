@@ -21,13 +21,15 @@ const canvas=document.querySelector('#view'),status=document.querySelector('#sta
 const startBtn=document.querySelector('#start'),stopBtn=document.querySelector('#stop'),centerBtn=document.querySelector('#center');
 let renderer,scene,camera,eyeGroup,irisGroup,pupil,upperLid,lowerLid,upperLine,lowerLine,stream=null,landmarker=null,active=false,raf=0,lastVideoTime=-1;
 const irisCurvedGeometries=[];
+const MOBILE_GPU=matchMedia('(max-width: 700px)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent);
+const TEX_ANISO=MOBILE_GPU?2:8;
 let targetX=0,targetY=0,gazeX=0,gazeY=0,blink=0,blinkTarget=0,closed=false,manualUntil=0;
 let lastFrame=0,nextIdleBlink=performance.now()+2600,blinkStart=0,blinkDuration=155;
 let idleX=0,idleY=0,idleUntil=0,lookPhase=0;
 let gazeSamples=[],gazeBaseX=0,gazeBaseY=0,trackingLostAt=0,lastGoodTrack=0,trackConfidence=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function makeIrisTexture(){
- const c=document.createElement('canvas');c.width=c.height=1536;const x=c.getContext('2d'),cx=768,cy=768;
+ const c=document.createElement('canvas');c.width=c.height=MOBILE_GPU?1024:1536;const x=c.getContext('2d');if(MOBILE_GPU)x.scale(2/3,2/3);const cx=768,cy=768;
  x.fillStyle='#17090e';x.fillRect(0,0,1536,1536);
  let g=x.createRadialGradient(cx,cy,100,cx,cy,740);g.addColorStop(0,'#030407');g.addColorStop(.115,'#09070a');g.addColorStop(.16,'#351018');g.addColorStop(.205,'#8a2933');g.addColorStop(.30,'#b64b4d');g.addColorStop(.43,'#681e2b');g.addColorStop(.60,'#9a3c43');g.addColorStop(.78,'#42131d');g.addColorStop(.93,'#1c0b12');g.addColorStop(1,'#050609');x.fillStyle=g;x.fillRect(0,0,1536,1536);
  // Fine radial stromal fibres, with varied length, branching and pigment density.
@@ -37,16 +39,16 @@ function makeIrisTexture(){
  // Distinct collarette and limbal pigment rings, softened rather than geometric.
  for(let k=0;k<3;k++){x.beginPath();x.arc(cx,cy,300+k*13,0,Math.PI*2);x.strokeStyle=`rgba(22,5,12,${.22-k*.045})`;x.lineWidth=3+k*2;x.stroke()}
  for(let i=0;i<900;i++){const a=Math.random()*Math.PI*2,r=620+Math.random()*90;x.fillStyle=`rgba(5,3,7,${.12+Math.random()*.38})`;x.beginPath();x.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r,1+Math.random()*3,0,Math.PI*2);x.fill()}
- const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex}
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=TEX_ANISO;return tex}
 function makeScleraTexture(){
- const c=document.createElement('canvas');c.width=c.height=1536;const x=c.getContext('2d');x.fillStyle='#d9d6d0';x.fillRect(0,0,1536,1536);
+ const c=document.createElement('canvas');c.width=c.height=MOBILE_GPU?1024:1536;const x=c.getContext('2d');if(MOBILE_GPU)x.scale(2/3,2/3);x.fillStyle='#d9d6d0';x.fillRect(0,0,1536,1536);
  let g=x.createRadialGradient(768,768,180,768,768,780);g.addColorStop(0,'#f2efea');g.addColorStop(.52,'#e6e1db');g.addColorStop(.82,'#d0cbc5');g.addColorStop(1,'#918e8c');x.fillStyle=g;x.fillRect(0,0,1536,1536);
  // Subtle capillaries with tapered branches and faint surrounding diffusion.
  for(let i=0;i<150;i++){const side=Math.random()>.5?0:1,sy=180+Math.random()*1170,sx=side?1510:26,dir=side?-1:1;let px=sx,py=sy;const pts=[[px,py]];for(let j=0;j<7;j++){px+=dir*(20+Math.random()*55);py+=(Math.random()-.5)*48;pts.push([px,py])}x.beginPath();x.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)x.quadraticCurveTo((pts[j-1][0]+pts[j][0])/2+dir*8,(pts[j-1][1]+pts[j][1])/2, ...pts[j]);x.strokeStyle=`rgba(156,48,52,${.035+Math.random()*.09})`;x.lineWidth=.8+Math.random()*1.7;x.stroke();if(i%2===0){const q=pts[3];x.beginPath();x.moveTo(...q);x.quadraticCurveTo(q[0]+dir*20,q[1]+(Math.random()-.5)*25,q[0]+dir*(38+Math.random()*30),q[1]+(Math.random()-.5)*45);x.strokeStyle='rgba(165,55,59,.09)';x.lineWidth=.55;x.stroke()}}
  // Very fine natural surface grain, almost invisible at normal viewing distance.
  for(let i=0;i<19000;i++){const px=Math.random()*1536,py=Math.random()*1536;x.fillStyle=Math.random()>.5?'rgba(255,255,255,.035)':'rgba(70,58,54,.025)';x.fillRect(px,py,.7,.7)}
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
-function makeSkinTexture(){const c=document.createElement('canvas');c.width=c.height=1024;const x=c.getContext('2d');x.fillStyle='#68504c';x.fillRect(0,0,1024,1024);let g=x.createRadialGradient(512,450,80,512,512,720);g.addColorStop(0,'#80635d');g.addColorStop(.58,'#715650');g.addColorStop(1,'#392e30');x.fillStyle=g;x.fillRect(0,0,1024,1024);for(let i=0;i<18000;i++){const px=Math.random()*1024,py=Math.random()*1024,r=.35+Math.random()*1.2;x.fillStyle=Math.random()>.48?'rgba(214,170,151,.075)':'rgba(18,12,15,.09)';x.beginPath();x.arc(px,py,r,0,Math.PI*2);x.fill()}for(let i=0;i<90;i++){const px=Math.random()*1024,py=Math.random()*1024;x.strokeStyle='rgba(30,19,21,.09)';x.lineWidth=.6+Math.random()*.7;x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+20,py-5,px+38,py+Math.random()*8);x.stroke()}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=TEX_ANISO;return t}
+function makeSkinTexture(){const c=document.createElement('canvas');c.width=c.height=MOBILE_GPU?512:1024;const x=c.getContext('2d');if(MOBILE_GPU)x.scale(.5,.5);x.fillStyle='#68504c';x.fillRect(0,0,1024,1024);let g=x.createRadialGradient(512,450,80,512,512,720);g.addColorStop(0,'#80635d');g.addColorStop(.58,'#715650');g.addColorStop(1,'#392e30');x.fillStyle=g;x.fillRect(0,0,1024,1024);for(let i=0;i<18000;i++){const px=Math.random()*1024,py=Math.random()*1024,r=.35+Math.random()*1.2;x.fillStyle=Math.random()>.48?'rgba(214,170,151,.075)':'rgba(18,12,15,.09)';x.beginPath();x.arc(px,py,r,0,Math.PI*2);x.fill()}for(let i=0;i<90;i++){const px=Math.random()*1024,py=Math.random()*1024;x.strokeStyle='rgba(30,19,21,.09)';x.lineWidth=.6+Math.random()*.7;x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+20,py-5,px+38,py+Math.random()*8);x.stroke()}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
 const EYE_RADIUS=2.15, LID_X=1.91, LID_COLS=64, LID_ROWS=12;
 function eyeSurfaceZ(x,y,offset=.025){return Math.sqrt(Math.max(.035,EYE_RADIUS*EYE_RADIUS-x*x-y*y))+offset}
 function createLid(upper,material){
@@ -75,27 +77,27 @@ function updateIrisCurvature(){
  irisGroup.position.z=base+.075;
 }
 function curve(points,color,opacity=1){const geo=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));return new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity}))}
-function init(){const mobileGPU=matchMedia('(max-width: 700px)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent);try{renderer=new THREE.WebGLRenderer({canvas,antialias:!mobileGPU,alpha:false,powerPreference:'low-power'});}catch(error){status.textContent='Não foi possível iniciar o WebGL neste navegador. Atualize o navegador ou tente outro dispositivo.';startBtn.disabled=true;return}renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileGPU?1:1.5));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.82;
+function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:!MOBILE_GPU,alpha:false,powerPreference:'low-power'});catch(error){status.textContent='Não foi possível iniciar o WebGL neste navegador. Atualize o navegador ou tente outro dispositivo.';startBtn.disabled=true;return}renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,MOBILE_GPU?1:1.5));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.82;
  scene=new THREE.Scene();scene.background=new THREE.Color('#050608');camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,100);camera.position.set(0,0,10.7);
  scene.add(new THREE.HemisphereLight(0x9aa8b2,0x171014,.62));const key=new THREE.DirectionalLight(0xffe3d8,1.22);key.position.set(-3.5,4.5,7);scene.add(key);const fill=new THREE.DirectionalLight(0x8396a6,.34);fill.position.set(4,-1,5);scene.add(fill);const red=new THREE.PointLight(0x8d2636,2.15,10);red.position.set(3.8,-1.8,3.2);scene.add(red);const rim=new THREE.PointLight(0x526c7b,2.6,11);rim.position.set(-4,1,-3);scene.add(rim);
  eyeGroup=new THREE.Group();scene.add(eyeGroup);
- const ball=new THREE.Mesh(new THREE.SphereGeometry(EYE_RADIUS,128,96),new THREE.MeshPhysicalMaterial({map:makeScleraTexture(),roughness:.43,clearcoat:.18,clearcoatRoughness:.3}));eyeGroup.add(ball);
+ const ball=new THREE.Mesh(new THREE.SphereGeometry(EYE_RADIUS,MOBILE_GPU?80:128,MOBILE_GPU?56:96),new THREE.MeshPhysicalMaterial({map:makeScleraTexture(),roughness:.43,clearcoat:.18,clearcoatRoughness:.3}));eyeGroup.add(ball);
  const irisTex=makeIrisTexture();irisGroup=new THREE.Group();irisGroup.position.set(0,0,EYE_RADIUS+.018);eyeGroup.add(irisGroup);
- const irisGeo=new THREE.CircleGeometry(.79,160);irisCurvedGeometries.push(irisGeo);
+ const irisGeo=new THREE.CircleGeometry(.79,MOBILE_GPU?96:160);irisCurvedGeometries.push(irisGeo);
  const irisMat=new THREE.MeshPhysicalMaterial({map:irisTex,roughness:.58,metalness:0,clearcoat:.12,clearcoatRoughness:.28,side:THREE.DoubleSide});irisGroup.add(new THREE.Mesh(irisGeo,irisMat));
- const limbalGeo=new THREE.RingGeometry(.755,.81,160);irisCurvedGeometries.push(limbalGeo);irisGroup.add(new THREE.Mesh(limbalGeo,new THREE.MeshStandardMaterial({color:0x17080e,roughness:.42,side:THREE.DoubleSide})));
- const pupilGeo=new THREE.CircleGeometry(.245,96);irisCurvedGeometries.push(pupilGeo);
+ const limbalGeo=new THREE.RingGeometry(.755,.81,MOBILE_GPU?96:160);irisCurvedGeometries.push(limbalGeo);irisGroup.add(new THREE.Mesh(limbalGeo,new THREE.MeshStandardMaterial({color:0x17080e,roughness:.42,side:THREE.DoubleSide})));
+ const pupilGeo=new THREE.CircleGeometry(.245,MOBILE_GPU?64:96);irisCurvedGeometries.push(pupilGeo);
  pupil=new THREE.Mesh(pupilGeo,new THREE.MeshPhysicalMaterial({color:0x020204,roughness:.12,clearcoat:.75,clearcoatRoughness:.08,side:THREE.DoubleSide}));pupil.position.z=.008;irisGroup.add(pupil);
  const catchlight=new THREE.Mesh(new THREE.CircleGeometry(.095,48),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.20,depthWrite:false}));catchlight.position.set(-.30,.39,.105);irisGroup.add(catchlight);
  const cornea=new THREE.Mesh(new THREE.SphereGeometry(.835,80,64),new THREE.MeshPhysicalMaterial({color:0xe3e9ed,transparent:true,opacity:.055,roughness:.025,metalness:0,clearcoat:1,clearcoatRoughness:.018,depthWrite:false,side:THREE.DoubleSide}));cornea.scale.set(1,1,.19);cornea.position.z=.035;irisGroup.add(cornea);
- const skinTexture=makeSkinTexture();const skin=new THREE.MeshStandardMaterial({map:skinTexture,bumpMap:skinTexture,bumpScale:.012,color:0xe0d1ca,roughness:.9,metalness:0,side:THREE.DoubleSide});
+ const skinTexture=makeSkinTexture();const skin=new THREE.MeshStandardMaterial({map:skinTexture,...(!MOBILE_GPU?{bumpMap:skinTexture,bumpScale:.012}:{}),color:0xe0d1ca,roughness:.9,metalness:0,side:THREE.DoubleSide});
  upperLid=createLid(true,skin);lowerLid=createLid(false,skin);eyeGroup.add(upperLid,lowerLid);
  upperLine=createLidEdge(true,0x24191b);lowerLine=createLidEdge(false,0x302326);eyeGroup.add(upperLine,lowerLine);
  const crease=curve([[-1.82,.58,1.55],[-1.1,1.02,1.48],[0,1.15,1.42],[1.1,1.02,1.48],[1.82,.58,1.55]],0x21191a,.34);eyeGroup.add(crease);
  const socket=new THREE.Mesh(new THREE.SphereGeometry(2.5,64,48),new THREE.MeshStandardMaterial({color:0x101316,roughness:.96,side:THREE.BackSide}));socket.scale.set(1.12,.8,.7);socket.position.z=-.38;eyeGroup.add(socket);
  updateLid(upperLid,0);updateLid(lowerLid,0);updateLidEdge(upperLine,0);updateLidEdge(lowerLine,0);
  onResize();animate()}
-function onResize(){if(!renderer)return;const mobileGPU=matchMedia('(max-width: 700px)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,mobileGPU?1:1.5));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();const narrow=innerWidth<650;camera.position.z=narrow?12.5:10.7}
+function onResize(){if(!renderer)return;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,MOBILE_GPU?1:1.5));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();const narrow=innerWidth<650;camera.position.z=narrow?12.5:10.7}
 function animate(now=performance.now()){
  raf=requestAnimationFrame(animate);
  const dt=Math.min((now-lastFrame)/1000||.016,.05);lastFrame=now;
