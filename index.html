@@ -72,7 +72,7 @@ function updateLidEdge(line,amount){
 function updateIrisCurvature(){
  const cx=irisGroup.position.x,cy=irisGroup.position.y,base=eyeSurfaceZ(cx,cy,0);
  for(const geo of irisCurvedGeometries){const a=geo.attributes.position;for(let i=0;i<a.count;i++)a.setZ(i,eyeSurfaceZ(cx+a.getX(i),cy+a.getY(i),0)-base);a.needsUpdate=true;geo.computeVertexNormals()}
- irisGroup.position.z=base+.018;
+ irisGroup.position.z=base+.075;
 }
 function curve(points,color,opacity=1){const geo=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));return new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity}))}
 function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});}catch(error){status.textContent='Não foi possível iniciar o WebGL neste navegador. Atualize o navegador ou tente outro dispositivo.';startBtn.disabled=true;return}renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.82;
