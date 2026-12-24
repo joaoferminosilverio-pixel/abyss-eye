@@ -31,7 +31,7 @@ jobs:
       - name: Parse and audit project
         id: audit
         continue-on-error: true
-        run: node scripts/sentinel.mjs 2>&1 | tee sentinel-report.md
+        run: set -o pipefail; node scripts/sentinel.mjs 2>&1 | tee sentinel-report.md
       - name: Upload audit report
         if: always()
         uses: actions/upload-artifact@v4
