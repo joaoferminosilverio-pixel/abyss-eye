@@ -29,17 +29,38 @@ let idleX=0,idleY=0,idleUntil=0,lookPhase=0;
 let gazeSamples=[],gazeBaseX=0,gazeBaseY=0,trackingLostAt=0,lastGoodTrack=0,trackConfidence=0;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function makeIrisTexture(){
- const c=document.createElement('canvas');c.width=c.height=MOBILE_GPU?1024:1536;const x=c.getContext('2d');if(MOBILE_GPU)x.scale(2/3,2/3);const cx=768,cy=768;
- x.fillStyle='#17090e';x.fillRect(0,0,1536,1536);
- let g=x.createRadialGradient(cx,cy,100,cx,cy,740);g.addColorStop(0,'#030407');g.addColorStop(.115,'#09070a');g.addColorStop(.16,'#351018');g.addColorStop(.205,'#8a2933');g.addColorStop(.30,'#b64b4d');g.addColorStop(.43,'#681e2b');g.addColorStop(.60,'#9a3c43');g.addColorStop(.78,'#42131d');g.addColorStop(.93,'#1c0b12');g.addColorStop(1,'#050609');x.fillStyle=g;x.fillRect(0,0,1536,1536);
- // Fine radial stromal fibres, with varied length, branching and pigment density.
- for(let i=0;i<6800;i++){const a=Math.random()*Math.PI*2,r=250+Math.random()*455,len=18+Math.random()*230,w=.35+Math.random()*2.1;x.save();x.translate(cx+Math.cos(a)*r,cy+Math.sin(a)*r);x.rotate(a);const light=Math.random()>.43;x.strokeStyle=light?`rgba(238,151,128,${.035+Math.random()*.22})`:`rgba(12,3,9,${.08+Math.random()*.42})`;x.lineWidth=w;x.beginPath();x.moveTo(-len*.52,0);x.bezierCurveTo(-len*.2,(Math.random()-.5)*18,len*.18,(Math.random()-.5)*20,len*.5,(Math.random()-.5)*5);x.stroke();if(i%5===0){x.beginPath();x.moveTo(len*.05,0);x.lineTo(len*.24,(Math.random()-.5)*25);x.stroke()}x.restore()}
- // Crypts and tiny pigment flecks make the iris less uniform and more organic.
- for(let i=0;i<1250;i++){const a=Math.random()*Math.PI*2,r=310+Math.random()*350,rx=1+Math.random()*5,ry=2+Math.random()*13;x.save();x.translate(cx+Math.cos(a)*r,cy+Math.sin(a)*r);x.rotate(a);x.fillStyle=Math.random()>.5?`rgba(17,4,10,${.12+Math.random()*.28})`:`rgba(235,137,113,${.04+Math.random()*.16})`;x.beginPath();x.ellipse(0,0,rx,ry,0,0,Math.PI*2);x.fill();x.restore()}
- // Distinct collarette and limbal pigment rings, softened rather than geometric.
- for(let k=0;k<3;k++){x.beginPath();x.arc(cx,cy,300+k*13,0,Math.PI*2);x.strokeStyle=`rgba(22,5,12,${.22-k*.045})`;x.lineWidth=3+k*2;x.stroke()}
- for(let i=0;i<900;i++){const a=Math.random()*Math.PI*2,r=620+Math.random()*90;x.fillStyle=`rgba(5,3,7,${.12+Math.random()*.38})`;x.beginPath();x.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r,1+Math.random()*3,0,Math.PI*2);x.fill()}
- const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=TEX_ANISO;return tex}
+ // Soft modern pixel-art: compact source pixels enlarged with gentle filtering.
+ const size=384,c=document.createElement('canvas');c.width=c.height=size;
+ const x=c.getContext('2d'),cx=size/2,cy=size/2;
+ x.fillStyle='#10070c';x.fillRect(0,0,size,size);
+ const g=x.createRadialGradient(cx,cy,20,cx,cy,188);
+ g.addColorStop(0,'#030407');g.addColorStop(.13,'#08070a');g.addColorStop(.19,'#40121c');
+ g.addColorStop(.29,'#a63843');g.addColorStop(.43,'#d05b58');g.addColorStop(.57,'#812635');
+ g.addColorStop(.74,'#a34249');g.addColorStop(.9,'#35101a');g.addColorStop(1,'#08070a');
+ x.fillStyle=g;x.fillRect(0,0,size,size);
+ // Stepped radial fibres create authored game-texture detail rather than noisy photorealism.
+ for(let i=0;i<1900;i++){const a=Math.random()*Math.PI*2,r=67+Math.random()*108,len=5+Math.random()*34;
+ const px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r,ex=px+Math.cos(a)*len,ey=py+Math.sin(a)*len;
+ x.strokeStyle=Math.random()>.46?'rgba(255,160,135,'+(.08+Math.random()*.25)+')':'rgba(18,3,11,'+(.12+Math.random()*.36)+')';
+ x.lineWidth=1+Math.floor(Math.random()*3);x.lineCap='square';x.beginPath();
+ x.moveTo(Math.round(px/2)*2,Math.round(py/2)*2);
+ x.lineTo(Math.round((px+Math.cos(a)*len*.55)/2)*2,Math.round((py+Math.sin(a)*len*.55)/2)*2);
+ x.lineTo(Math.round(ex/2)*2,Math.round(ey/2)*2);x.stroke()}
+ // Subtle pixel clusters give depth while keeping transitions smooth.
+ for(let i=0;i<2600;i++){const a=Math.random()*Math.PI*2,r=78+Math.random()*99;
+ const px=Math.round((cx+Math.cos(a)*r)/2)*2,py=Math.round((cy+Math.sin(a)*r)/2)*2,s=1+Math.floor(Math.random()*3);
+ x.fillStyle=Math.random()>.48?'rgba(255,174,145,'+(.05+Math.random()*.18)+')':'rgba(17,3,10,'+(.08+Math.random()*.24)+')';x.fillRect(px,py,s,s)}
+ const ring=x.createRadialGradient(cx,cy,43,cx,cy,72);
+ ring.addColorStop(0,'rgba(5,3,7,0)');ring.addColorStop(.68,'rgba(13,4,10,.04)');ring.addColorStop(.82,'rgba(22,4,11,.78)');ring.addColorStop(1,'rgba(5,3,7,0)');
+ x.fillStyle=ring;x.fillRect(0,0,size,size);
+ for(let i=0;i<170;i++){const a=Math.random()*Math.PI*2,r=65+Math.random()*10;
+ x.fillStyle=Math.random()>.5?'rgba(242,133,111,.22)':'rgba(15,3,9,.38)';
+ x.fillRect(Math.round((cx+Math.cos(a)*r)/2)*2,Math.round((cy+Math.sin(a)*r)/2)*2,1+Math.floor(Math.random()*2),2+Math.floor(Math.random()*4))}
+ const out=document.createElement('canvas');out.width=out.height=MOBILE_GPU?768:1024;
+ const ox=out.getContext('2d');ox.imageSmoothingEnabled=true;ox.imageSmoothingQuality='high';ox.drawImage(c,0,0,out.width,out.height);
+ const tex=new THREE.CanvasTexture(out);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=TEX_ANISO;
+ tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;return tex
+}
 function makeScleraTexture(){
  const c=document.createElement('canvas');c.width=c.height=MOBILE_GPU?1024:1536;const x=c.getContext('2d');if(MOBILE_GPU)x.scale(2/3,2/3);x.fillStyle='#d9d6d0';x.fillRect(0,0,1536,1536);
  let g=x.createRadialGradient(768,768,180,768,768,780);g.addColorStop(0,'#f2efea');g.addColorStop(.52,'#e6e1db');g.addColorStop(.82,'#d0cbc5');g.addColorStop(1,'#918e8c');x.fillStyle=g;x.fillRect(0,0,1536,1536);
@@ -81,22 +102,6 @@ function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:!MOBILE_G
  scene=new THREE.Scene();scene.background=new THREE.Color('#050608');camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,100);camera.position.set(0,0,10.7);
  scene.add(new THREE.HemisphereLight(0x9aa8b2,0x171014,.62));const key=new THREE.DirectionalLight(0xffe3d8,1.22);key.position.set(-3.5,4.5,7);scene.add(key);const fill=new THREE.DirectionalLight(0x8396a6,.34);fill.position.set(4,-1,5);scene.add(fill);const red=new THREE.PointLight(0x8d2636,2.15,10);red.position.set(3.8,-1.8,3.2);scene.add(red);const rim=new THREE.PointLight(0x526c7b,2.6,11);rim.position.set(-4,1,-3);scene.add(rim);
  eyeGroup=new THREE.Group();scene.add(eyeGroup);
- // A continuous facial volume sits behind the globe so the eye reads as embedded,
- // not as a detached sphere. The orbital rim, brow and cheek planes blend into it.
- const skinTexture=makeSkinTexture();
- const faceMat=new THREE.MeshStandardMaterial({map:skinTexture,...(!MOBILE_GPU?{bumpMap:skinTexture,bumpScale:.018}:{}),color:0xe0d1ca,roughness:.94,metalness:0});
- const face=new THREE.Mesh(new THREE.SphereGeometry(1,96,64),faceMat);
- face.scale.set(3.55,2.48,1.78);face.position.set(0,-.03,-.43);eyeGroup.add(face);
- const orbitMat=new THREE.MeshStandardMaterial({color:0x49383a,roughness:.96,side:THREE.DoubleSide});
- const orbitalRim=new THREE.Mesh(new THREE.TorusGeometry(1.92,.19,16,128),orbitMat);
- orbitalRim.scale.set(1,.57,1);orbitalRim.position.set(0,0,1.48);eyeGroup.add(orbitalRim);
- const browMat=new THREE.MeshStandardMaterial({map:skinTexture,color:0xb49a90,roughness:.98});
- const brow=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),browMat);
- brow.scale.set(2.05,.43,.42);brow.position.set(0,1.03,1.08);eyeGroup.add(brow);
- const cheek=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),faceMat);
- cheek.scale.set(2.15,.58,.48);cheek.position.set(0,-1.12,.95);eyeGroup.add(cheek);
- const bridge=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),faceMat);
- bridge.scale.set(.48,1.12,.62);bridge.position.set(2.0,-.02,1.0);eyeGroup.add(bridge);
  const ball=new THREE.Mesh(new THREE.SphereGeometry(EYE_RADIUS,MOBILE_GPU?80:128,MOBILE_GPU?56:96),new THREE.MeshPhysicalMaterial({map:makeScleraTexture(),roughness:.43,clearcoat:.18,clearcoatRoughness:.3}));eyeGroup.add(ball);
  const irisTex=makeIrisTexture();irisGroup=new THREE.Group();irisGroup.position.set(0,0,EYE_RADIUS+.018);eyeGroup.add(irisGroup);
  const irisGeo=new THREE.CircleGeometry(.88,MOBILE_GPU?96:160);irisCurvedGeometries.push(irisGeo);
