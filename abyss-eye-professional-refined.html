@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050608"><meta name="description" content="Experiência ocular 3D procedural com rastreamento facial local e animação de piscada."><title>THE EYE — ABYSS 3D</title>
+<style>
+:root{color-scheme:dark;--bg:#050608;--panel:#0b1014;--line:#263238;--muted:#91a0a4;--red:#a33d48}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#e4e9e8}body{background:radial-gradient(ellipse at 50% 44%,#1b2529 0,#090d10 45%,#030405 100%)}#view{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 28%,#0007 70%,#000e 120%)}.grain{position:absolute;inset:0;pointer-events:none;opacity:.08;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E")}.top{position:absolute;top:env(safe-area-inset-top,0);left:0;right:0;padding:22px clamp(16px,4vw,48px);display:flex;justify-content:space-between;align-items:center;pointer-events:none}.brand{font-size:10px;letter-spacing:.34em;color:#9eacad}.state{font-size:9px;letter-spacing:.2em;color:#78878a}.state:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#596466;margin:0 9px 1px 0}.state.on:before{background:#bb515a;box-shadow:0 0 12px #d64d58}.bottom{position:absolute;left:0;right:0;bottom:0;padding:18px clamp(14px,4vw,48px) calc(18px + env(safe-area-inset-bottom,0));display:flex;align-items:end;justify-content:space-between;gap:18px;background:linear-gradient(transparent,#030506d9 45%);}.info{max-width:440px}.info h1{font-size:clamp(18px,3vw,26px);font-weight:450;letter-spacing:.12em;margin:0 0 5px}.info p{font-size:11px;line-height:1.5;color:#839195;margin:0}.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}button{border:1px solid #425155;background:#111a1e;color:#e4e9e8;border-radius:8px;padding:11px 14px;font-size:11px;letter-spacing:.06em;min-height:42px}button.primary{background:linear-gradient(145deg,#85414a,#54272e);border-color:#a65a61}button:disabled{opacity:.5}button:hover:not(:disabled){border-color:#8d555b;background-color:#1a2428;transform:translateY(-1px)}button:active:not(:disabled){transform:translateY(0)}button:focus-visible{outline:2px solid #d27b82;outline-offset:3px}button{cursor:pointer;transition:background-color .18s ease,border-color .18s ease,transform .18s ease}.status{position:absolute;left:50%;top:calc(68px + env(safe-area-inset-top,0));transform:translateX(-50%);font-size:10px;color:#89979a;text-align:center;width:min(90%,480px);letter-spacing:.04em}.privacy{position:absolute;right:clamp(14px,4vw,48px);top:calc(68px + env(safe-area-inset-top,0));font-size:9px;color:#5e6b6e;text-align:right;max-width:190px}@media(max-width:600px){.bottom{display:block}.info{margin-bottom:13px}.controls{justify-content:stretch}.controls button{flex:1;padding:10px 7px}.privacy{display:none}.status{top:calc(57px + env(safe-area-inset-top,0))}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view" role="img" aria-label="Olho humano tridimensional com íris vermelha"></canvas><div class="vignette"></div><div class="grain"></div>
+<div class="top"><div class="brand">ABYSS / OCULAR SYSTEMS</div><div id="live" class="state" aria-live="polite">MANUAL MODE</div></div>
+<div id="status" class="status" role="status" aria-live="polite">Arraste na tela para mover o olhar. Ative a câmera para rastreamento facial.</div>
+<div class="privacy">PROCESSAMENTO LOCAL<br>NENHUM VÍDEO É ENVIADO</div>
+<div class="bottom"><div class="info"><h1>THE EYE <span style="color:#a34b54">/</span> ABYSS 3D</h1><p>Olho tridimensional procedural • íris microtexturizada • veias estáticas • rastreamento facial e piscada sincronizada.</p></div><div class="controls"><button id="start" class="primary" type="button">ATIVAR CÂMERA</button><button id="stop" type="button">DESLIGAR</button><button id="center" type="button">CENTRALIZAR</button></div></div>
+<video id="video" autoplay playsinline muted aria-hidden="true" style="display:none"></video>
+<script type="module">
+import * as THREE from 'three';
+const canvas=document.querySelector('#view'),status=document.querySelector('#status'),live=document.querySelector('#live'),video=document.querySelector('#video');
+const startBtn=document.querySelector('#start'),stopBtn=document.querySelector('#stop'),centerBtn=document.querySelector('#center');
+let renderer,scene,camera,eyeGroup,irisGroup,pupil,upperLid,lowerLid,upperLine,lowerLine,stream=null,landmarker=null,active=false,raf=0,lastVideoTime=-1;
+const irisCurvedGeometries=[];
+let targetX=0,targetY=0,gazeX=0,gazeY=0,blink=0,blinkTarget=0,closed=false,manualUntil=0;
+let lastFrame=0,nextIdleBlink=performance.now()+2600,blinkStart=0,blinkDuration=155;
+let idleX=0,idleY=0,idleUntil=0,lookPhase=0;
+let gazeSamples=[],gazeBaseX=0,gazeBaseY=0,trackingLostAt=0,lastGoodTrack=0,trackConfidence=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function makeIrisTexture(){
+ const c=document.createElement('canvas');c.width=c.height=1536;const x=c.getContext('2d'),cx=768,cy=768;
+ x.fillStyle='#17090e';x.fillRect(0,0,1536,1536);
+ let g=x.createRadialGradient(cx,cy,100,cx,cy,740);g.addColorStop(0,'#030407');g.addColorStop(.115,'#09070a');g.addColorStop(.16,'#351018');g.addColorStop(.205,'#8a2933');g.addColorStop(.30,'#b64b4d');g.addColorStop(.43,'#681e2b');g.addColorStop(.60,'#9a3c43');g.addColorStop(.78,'#42131d');g.addColorStop(.93,'#1c0b12');g.addColorStop(1,'#050609');x.fillStyle=g;x.fillRect(0,0,1536,1536);
+ // Fine radial stromal fibres, with varied length, branching and pigment density.
+ for(let i=0;i<6800;i++){const a=Math.random()*Math.PI*2,r=250+Math.random()*455,len=18+Math.random()*230,w=.35+Math.random()*2.1;x.save();x.translate(cx+Math.cos(a)*r,cy+Math.sin(a)*r);x.rotate(a);const light=Math.random()>.43;x.strokeStyle=light?`rgba(238,151,128,${.035+Math.random()*.22})`:`rgba(12,3,9,${.08+Math.random()*.42})`;x.lineWidth=w;x.beginPath();x.moveTo(-len*.52,0);x.bezierCurveTo(-len*.2,(Math.random()-.5)*18,len*.18,(Math.random()-.5)*20,len*.5,(Math.random()-.5)*5);x.stroke();if(i%5===0){x.beginPath();x.moveTo(len*.05,0);x.lineTo(len*.24,(Math.random()-.5)*25);x.stroke()}x.restore()}
+ // Crypts and tiny pigment flecks make the iris less uniform and more organic.
+ for(let i=0;i<1250;i++){const a=Math.random()*Math.PI*2,r=310+Math.random()*350,rx=1+Math.random()*5,ry=2+Math.random()*13;x.save();x.translate(cx+Math.cos(a)*r,cy+Math.sin(a)*r);x.rotate(a);x.fillStyle=Math.random()>.5?`rgba(17,4,10,${.12+Math.random()*.28})`:`rgba(235,137,113,${.04+Math.random()*.16})`;x.beginPath();x.ellipse(0,0,rx,ry,0,0,Math.PI*2);x.fill();x.restore()}
+ // Distinct collarette and limbal pigment rings, softened rather than geometric.
+ for(let k=0;k<3;k++){x.beginPath();x.arc(cx,cy,300+k*13,0,Math.PI*2);x.strokeStyle=`rgba(22,5,12,${.22-k*.045})`;x.lineWidth=3+k*2;x.stroke()}
+ for(let i=0;i<900;i++){const a=Math.random()*Math.PI*2,r=620+Math.random()*90;x.fillStyle=`rgba(5,3,7,${.12+Math.random()*.38})`;x.beginPath();x.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r,1+Math.random()*3,0,Math.PI*2);x.fill()}
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;return tex}
+function makeScleraTexture(){
+ const c=document.createElement('canvas');c.width=c.height=1536;const x=c.getContext('2d');x.fillStyle='#d9d6d0';x.fillRect(0,0,1536,1536);
+ let g=x.createRadialGradient(768,768,180,768,768,780);g.addColorStop(0,'#f2efea');g.addColorStop(.52,'#e6e1db');g.addColorStop(.82,'#d0cbc5');g.addColorStop(1,'#918e8c');x.fillStyle=g;x.fillRect(0,0,1536,1536);
+ // Subtle capillaries with tapered branches and faint surrounding diffusion.
+ for(let i=0;i<150;i++){const side=Math.random()>.5?0:1,sy=180+Math.random()*1170,sx=side?1510:26,dir=side?-1:1;let px=sx,py=sy;const pts=[[px,py]];for(let j=0;j<7;j++){px+=dir*(20+Math.random()*55);py+=(Math.random()-.5)*48;pts.push([px,py])}x.beginPath();x.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)x.quadraticCurveTo((pts[j-1][0]+pts[j][0])/2+dir*8,(pts[j-1][1]+pts[j][1])/2, ...pts[j]);x.strokeStyle=`rgba(156,48,52,${.035+Math.random()*.09})`;x.lineWidth=.8+Math.random()*1.7;x.stroke();if(i%2===0){const q=pts[3];x.beginPath();x.moveTo(...q);x.quadraticCurveTo(q[0]+dir*20,q[1]+(Math.random()-.5)*25,q[0]+dir*(38+Math.random()*30),q[1]+(Math.random()-.5)*45);x.strokeStyle='rgba(165,55,59,.09)';x.lineWidth=.55;x.stroke()}}
+ // Very fine natural surface grain, almost invisible at normal viewing distance.
+ for(let i=0;i<19000;i++){const px=Math.random()*1536,py=Math.random()*1536;x.fillStyle=Math.random()>.5?'rgba(255,255,255,.035)':'rgba(70,58,54,.025)';x.fillRect(px,py,.7,.7)}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+function makeSkinTexture(){const c=document.createElement('canvas');c.width=c.height=1024;const x=c.getContext('2d');x.fillStyle='#68504c';x.fillRect(0,0,1024,1024);let g=x.createRadialGradient(512,450,80,512,512,720);g.addColorStop(0,'#80635d');g.addColorStop(.58,'#715650');g.addColorStop(1,'#392e30');x.fillStyle=g;x.fillRect(0,0,1024,1024);for(let i=0;i<18000;i++){const px=Math.random()*1024,py=Math.random()*1024,r=.35+Math.random()*1.2;x.fillStyle=Math.random()>.48?'rgba(214,170,151,.075)':'rgba(18,12,15,.09)';x.beginPath();x.arc(px,py,r,0,Math.PI*2);x.fill()}for(let i=0;i<90;i++){const px=Math.random()*1024,py=Math.random()*1024;x.strokeStyle='rgba(30,19,21,.09)';x.lineWidth=.6+Math.random()*.7;x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+20,py-5,px+38,py+Math.random()*8);x.stroke()}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+const EYE_RADIUS=2.15, LID_X=1.91, LID_COLS=64, LID_ROWS=12;
+function eyeSurfaceZ(x,y,offset=.025){return Math.sqrt(Math.max(.035,EYE_RADIUS*EYE_RADIUS-x*x-y*y))+offset}
+function createLid(upper,material){
+ const positions=new Float32Array((LID_COLS+1)*(LID_ROWS+1)*3),uvs=new Float32Array((LID_COLS+1)*(LID_ROWS+1)*2),indices=[];
+ for(let j=0;j<=LID_ROWS;j++)for(let i=0;i<=LID_COLS;i++){const n=j*(LID_COLS+1)+i;uvs[n*2]=i/LID_COLS;uvs[n*2+1]=j/LID_ROWS;if(i<LID_COLS&&j<LID_ROWS){const a=n,b=n+1,c=n+LID_COLS+1,d=c+1;indices.push(a,c,b,b,c,d)}}
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geo.setIndex(indices);const mesh=new THREE.Mesh(geo,material);mesh.frustumCulled=false;mesh.userData.upper=upper;return mesh;
+}
+function updateLid(mesh,amount){
+ const upper=mesh.userData.upper,pos=mesh.geometry.attributes.position.array;
+ for(let i=0;i<=LID_COLS;i++){const u=i/LID_COLS,x=(u*2-1)*LID_X,arch=Math.sin(Math.PI*u),half=(.035+.57*arch)*(1-amount),inner=upper?half:-half,thickness=.94+.16*arch,outer=inner+(upper?thickness:-thickness);
+  for(let j=0;j<=LID_ROWS;j++){const v=j/LID_ROWS,y=inner+(outer-inner)*v,z=eyeSurfaceZ(x,y,upper?.052:.045),n=(j*(LID_COLS+1)+i)*3;pos[n]=x;pos[n+1]=y;pos[n+2]=z}
+ }
+ mesh.geometry.attributes.position.needsUpdate=true;mesh.geometry.computeVertexNormals();
+}
+function createLidEdge(upper,color){
+ const arr=new Float32Array((LID_COLS+1)*3),geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(arr,3));const line=new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:true,opacity:.82}));line.frustumCulled=false;line.userData.upper=upper;return line;
+}
+function updateLidEdge(line,amount){
+ const upper=line.userData.upper,pos=line.geometry.attributes.position.array;
+ for(let i=0;i<=LID_COLS;i++){const u=i/LID_COLS,x=(u*2-1)*LID_X,half=(.035+.57*Math.sin(Math.PI*u))*(1-amount),y=upper?half:-half,n=i*3;pos[n]=x;pos[n+1]=y;pos[n+2]=eyeSurfaceZ(x,y,upper?.065:.058)}
+ line.geometry.attributes.position.needsUpdate=true;
+}
+function updateIrisCurvature(){
+ const cx=irisGroup.position.x,cy=irisGroup.position.y,base=eyeSurfaceZ(cx,cy,0);
+ for(const geo of irisCurvedGeometries){const a=geo.attributes.position;for(let i=0;i<a.count;i++)a.setZ(i,eyeSurfaceZ(cx+a.getX(i),cy+a.getY(i),0)-base);a.needsUpdate=true;geo.computeVertexNormals()}
+ irisGroup.position.z=base+.018;
+}
+function curve(points,color,opacity=1){const geo=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));return new THREE.Line(geo,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity}))}
+function init(){try{renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});}catch(error){status.textContent='Não foi possível iniciar o WebGL neste navegador. Atualize o navegador ou tente outro dispositivo.';startBtn.disabled=true;return}renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.82;
+ scene=new THREE.Scene();scene.background=new THREE.Color('#050608');camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,100);camera.position.set(0,0,10.7);
+ scene.add(new THREE.HemisphereLight(0x9aa8b2,0x171014,.62));const key=new THREE.DirectionalLight(0xffe3d8,1.22);key.position.set(-3.5,4.5,7);scene.add(key);const fill=new THREE.DirectionalLight(0x8396a6,.34);fill.position.set(4,-1,5);scene.add(fill);const red=new THREE.PointLight(0x8d2636,2.15,10);red.position.set(3.8,-1.8,3.2);scene.add(red);const rim=new THREE.PointLight(0x526c7b,2.6,11);rim.position.set(-4,1,-3);scene.add(rim);
+ eyeGroup=new THREE.Group();scene.add(eyeGroup);
+ const ball=new THREE.Mesh(new THREE.SphereGeometry(EYE_RADIUS,128,96),new THREE.MeshPhysicalMaterial({map:makeScleraTexture(),roughness:.43,clearcoat:.18,clearcoatRoughness:.3}));eyeGroup.add(ball);
+ const irisTex=makeIrisTexture();irisGroup=new THREE.Group();irisGroup.position.set(0,0,EYE_RADIUS+.018);eyeGroup.add(irisGroup);
+ const irisGeo=new THREE.CircleGeometry(.79,160);irisCurvedGeometries.push(irisGeo);
+ const irisMat=new THREE.MeshPhysicalMaterial({map:irisTex,roughness:.58,metalness:0,clearcoat:.12,clearcoatRoughness:.28,side:THREE.DoubleSide});irisGroup.add(new THREE.Mesh(irisGeo,irisMat));
+ const limbalGeo=new THREE.RingGeometry(.755,.81,160);irisCurvedGeometries.push(limbalGeo);irisGroup.add(new THREE.Mesh(limbalGeo,new THREE.MeshStandardMaterial({color:0x17080e,roughness:.42,side:THREE.DoubleSide})));
+ const pupilGeo=new THREE.CircleGeometry(.245,96);irisCurvedGeometries.push(pupilGeo);
+ pupil=new THREE.Mesh(pupilGeo,new THREE.MeshPhysicalMaterial({color:0x020204,roughness:.12,clearcoat:.75,clearcoatRoughness:.08,side:THREE.DoubleSide}));pupil.position.z=.008;irisGroup.add(pupil);
+ const catchlight=new THREE.Mesh(new THREE.CircleGeometry(.095,48),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.20,depthWrite:false}));catchlight.position.set(-.30,.39,.105);irisGroup.add(catchlight);
+ const cornea=new THREE.Mesh(new THREE.SphereGeometry(.835,80,64),new THREE.MeshPhysicalMaterial({color:0xe3e9ed,transparent:true,opacity:.055,roughness:.025,metalness:0,clearcoat:1,clearcoatRoughness:.018,depthWrite:false,side:THREE.DoubleSide}));cornea.scale.set(1,1,.19);cornea.position.z=.035;irisGroup.add(cornea);
+ const skinTexture=makeSkinTexture();const skin=new THREE.MeshStandardMaterial({map:skinTexture,bumpMap:skinTexture,bumpScale:.012,color:0xe0d1ca,roughness:.9,metalness:0,side:THREE.DoubleSide});
+ upperLid=createLid(true,skin);lowerLid=createLid(false,skin);eyeGroup.add(upperLid,lowerLid);
+ upperLine=createLidEdge(true,0x24191b);lowerLine=createLidEdge(false,0x302326);eyeGroup.add(upperLine,lowerLine);
+ const crease=curve([[-1.82,.58,1.55],[-1.1,1.02,1.48],[0,1.15,1.42],[1.1,1.02,1.48],[1.82,.58,1.55]],0x21191a,.34);eyeGroup.add(crease);
+ const socket=new THREE.Mesh(new THREE.SphereGeometry(2.5,64,48),new THREE.MeshStandardMaterial({color:0x101316,roughness:.96,side:THREE.BackSide}));socket.scale.set(1.12,.8,.7);socket.position.z=-.38;eyeGroup.add(socket);
+ updateLid(upperLid,0);updateLid(lowerLid,0);updateLidEdge(upperLine,0);updateLidEdge(lowerLine,0);
+ onResize();animate()}
+function onResize(){if(!renderer)return;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();const narrow=innerWidth<650;camera.position.z=narrow?12.5:10.7}
+function animate(now=performance.now()){
+ raf=requestAnimationFrame(animate);
+ const dt=Math.min((now-lastFrame)/1000||.016,.05);lastFrame=now;
+ // Smooth pursuit with a little inertia; the iris settles instead of snapping.
+ const follow=1-Math.exp(-dt*11);
+ gazeX+=(targetX+idleX-gazeX)*follow;gazeY+=(targetY+idleY-gazeY)*follow;
+ lookPhase+=dt;
+ irisGroup.position.x=gazeX*.40;irisGroup.position.y=-gazeY*.29;updateIrisCurvature();
+ irisGroup.rotation.y=gazeX*.12;irisGroup.rotation.x=gazeY*.10;
+ // Tiny natural eye motion and occasional microsaccades while idle.
+ if(now>manualUntil&&!active){
+   if(now>idleUntil){idleX=(Math.random()-.5)*.10;idleY=(Math.random()-.5)*.07;idleUntil=now+650+Math.random()*1250}
+ }else{idleX=0;idleY=0}
+ // Natural blink cadence in manual mode; camera-detected blinks take priority.
+ if(!active&&now>nextIdleBlink&&blinkTarget===0){blinkTarget=1;blinkStart=now;blinkDuration=135+Math.random()*55;nextIdleBlink=now+2600+Math.random()*3000}
+ if(blinkTarget===1&&!blinkStart) {blinkStart=now;blinkDuration=125}
+ if(blinkTarget===1){
+   const t=clamp((now-blinkStart)/blinkDuration,0,1);
+   // Fast closure, brief contact, softer reopening.
+   blink=t<.42?(.5-.5*Math.cos(Math.PI*t/.42)):1-.5*(1-Math.cos(Math.PI*(t-.42)/.58));
+   if(t>=1){blink=0;blinkTarget=0;blinkStart=0}
+ }else if(blink>0){blink=Math.max(0,blink-dt*9)}
+ // The lids travel on an eased arc, with slight asymmetry for a biological feel.
+ const lid=blink*blink;
+ updateLid(upperLid,lid);updateLid(lowerLid,lid);
+ updateLidEdge(upperLine,lid);updateLidEdge(lowerLine,lid);
+ // Minute globe motion and pupil response keep the surface alive without wobble.
+ eyeGroup.rotation.y=Math.sin(lookPhase*.42)*.012;
+ eyeGroup.rotation.x=Math.sin(lookPhase*.31)*.008;
+ const pupilPulse=1+.018*Math.sin(lookPhase*.7);
+ pupil.scale.set(pupilPulse,pupilPulse,1);
+ renderer.render(scene,camera)
+}
+function manual(e){const r=canvas.getBoundingClientRect();targetX=clamp(((e.clientX-r.left)/r.width-.5)*2,-1,1);targetY=clamp(((e.clientY-r.top)/r.height-.5)*2,-1,1);manualUntil=performance.now()+4500;if(!active)status.textContent='Controle manual. Ative a câmera para rastrear seus olhos.'}
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||e.buttons)manual(e)});canvas.addEventListener('pointerdown',manual);centerBtn.onclick=()=>{targetX=targetY=0;manualUntil=0;status.textContent='Olhar centralizado.'};
+function blinkScore(result){const c=result.faceBlendshapes?.[0]?.categories;if(!c)return 0;return Math.max(c.find(v=>v.categoryName==='eyeBlinkLeft')?.score||0,c.find(v=>v.categoryName==='eyeBlinkRight')?.score||0)}
+function eyeGaze(p,irisIndex,outerIndex,innerIndex,upperIndex,lowerIndex){
+ const iris=p[irisIndex],a=p[outerIndex],b=p[innerIndex],up=p[upperIndex],lo=p[lowerIndex];
+ if(!iris||!a||!b||!up||!lo)return null;
+ const width=Math.hypot(a.x-b.x,a.y-b.y);if(width<.012)return null;
+ const cx=(a.x+b.x)/2,cy=(up.y+lo.y)/2;
+ // Normalize to each eye's own width so distance and face size matter less.
+ return {x:(iris.x-cx)/width,y:(iris.y-cy)/width,width};
+}
+function track(){
+ if(!active)return;
+ if(video.readyState>=2&&video.currentTime!==lastVideoTime&&landmarker){
+  lastVideoTime=video.currentTime;
+  try{
+   const now=performance.now(),res=landmarker.detectForVideo(video,now);
+   if(res.faceLandmarks?.length){
+    const p=res.faceLandmarks[0];
+    // Average both eyes independently; reject one bad eye rather than letting it jerk the gaze.
+    const left=eyeGaze(p,468,33,133,159,145),right=eyeGaze(p,473,362,263,386,374);
+    const valid=[left,right].filter(v=>v&&Math.abs(v.x)<.48&&Math.abs(v.y)<.42);
+    if(valid.length&&now>manualUntil){
+     let gx=valid.reduce((a,v)=>a+v.x,0)/valid.length;
+     let gy=valid.reduce((a,v)=>a+v.y,0)/valid.length;
+     // A short neutral calibration prevents camera/model offsets from biasing the resting gaze.
+     if(gazeSamples.length<24){gazeSamples.push([gx,gy]);if(gazeSamples.length===24){gazeBaseX=gazeSamples.reduce((a,v)=>a+v[0],0)/24;gazeBaseY=gazeSamples.reduce((a,v)=>a+v[1],0)/24}}
+     if(gazeSamples.length>=24){gx-=gazeBaseX;gy-=gazeBaseY}
+     const dead=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d);
+     gx=dead(gx,.012);gy=dead(gy,.014);
+     // Slightly wider horizontal range, with bounded output to keep the iris anatomically plausible.
+     targetX=clamp(gx*5.7,-1,1);targetY=clamp(gy*5.3,-1,1);
+     lastGoodTrack=now;trackingLostAt=0;trackConfidence=valid.length===2?1:.65;
+    }
+    const score=blinkScore(res),nowClosed=score>.48;
+    if(nowClosed&&!closed){blinkTarget=1;blinkStart=now;blinkDuration=125}
+    closed=nowClosed;
+    status.textContent=valid.length===2?'Rastreamento ocular ativo · dois olhos detectados.':valid.length===1?'Rastreamento parcial · mantenha os dois olhos visíveis.':'Rosto detectado · ajuste a iluminação.';
+   }else{
+    if(!trackingLostAt)trackingLostAt=now;
+    if(now-trackingLostAt>850){targetX*=.94;targetY*=.94}
+    status.textContent='Rosto não detectado. Mantenha o rosto inteiro visível e iluminado.';
+   }
+  }catch(err){status.textContent='Erro no rastreamento: '+err.message}
+ }
+ requestAnimationFrame(track)
+}
+async function stopCamera(){active=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;if(landmarker){landmarker.close();landmarker=null}live.textContent='MANUAL MODE';live.classList.remove('on');closed=false;blinkTarget=0;blink=0;blinkStart=0;gazeSamples=[];gazeBaseX=0;gazeBaseY=0;trackingLostAt=0;nextIdleBlink=performance.now()+1800;status.textContent='Câmera desligada. Arraste para movimentar o olhar.'}
+startBtn.onclick=async()=>{startBtn.disabled=true;status.textContent='Solicitando acesso à câmera frontal...';try{if(!navigator.mediaDevices?.getUserMedia)throw new Error('Abra esta página por HTTPS.');stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}});video.srcObject=stream;await video.play();status.textContent='Carregando modelo de rastreamento...';const vision=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm');const files=await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');const opts={baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true};try{landmarker=await vision.FaceLandmarker.createFromOptions(files,opts)}catch(e){opts.baseOptions.delegate='CPU';landmarker=await vision.FaceLandmarker.createFromOptions(files,opts)}gazeSamples=[];gazeBaseX=0;gazeBaseY=0;lastGoodTrack=0;trackingLostAt=0;active=true;live.textContent='FACE TRACKING';live.classList.add('on');status.textContent='Câmera ativa. Olhe para a câmera por um instante para calibrar e depois mova os olhos.';track()}catch(e){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;status.textContent='Não foi possível iniciar: '+(e.name==='NotAllowedError'?'permissão da câmera negada. Libere o acesso nas configurações do navegador.':e.message||e);live.textContent='MANUAL MODE';live.classList.remove('on')}finally{startBtn.disabled=false}};
+stopBtn.onclick=stopCamera;window.addEventListener('resize',onResize);window.addEventListener('beforeunload',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});init();
+</script>
+</body></html>
